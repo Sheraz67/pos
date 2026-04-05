@@ -2,32 +2,44 @@ import 'package:hive/hive.dart';
 
 class Item extends HiveObject {
   String id;
-  String name;      // نام (Urdu)
-  String unit;      // یونٹ (فٹ، کلو، عدد)
-  String serialNo;  // سیریل نمبر
+  String splNo;
+  DateTime date;
+  String invoiceNo;
+  String name;
+  double price;
+  double qty;
 
   Item({
     required this.id,
+    required this.splNo,
+    required this.date,
+    required this.invoiceNo,
     required this.name,
-    required this.unit,
-    required this.serialNo,
+    required this.price,
+    required this.qty,
   });
 
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'splNo': splNo,
+      'date': date.toIso8601String(),
+      'invoiceNo': invoiceNo,
       'name': name,
-      'unit': unit,
-      'serialNo': serialNo,
+      'price': price,
+      'qty': qty,
     };
   }
 
   factory Item.fromMap(Map<String, dynamic> map) {
     return Item(
       id: map['id'],
+      splNo: map['splNo'] ?? '',
+      date: DateTime.parse(map['date']),
+      invoiceNo: map['invoiceNo'],
       name: map['name'],
-      unit: map['unit'],
-      serialNo: map['serialNo'],
+      price: (map['price'] as num).toDouble(),
+      qty: (map['qty'] as num).toDouble(),
     );
   }
 }

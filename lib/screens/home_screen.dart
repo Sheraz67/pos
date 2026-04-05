@@ -1,118 +1,114 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'add_product_screen.dart';
 import 'new_bill_screen.dart';
-import 'bills_screen.dart';
-import 'due_bills_screen.dart';
-import 'sales_report_screen.dart';
+import 'sales_screen.dart';
+import 'stock_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: Colors.grey[100],
-        appBar: AppBar(
-          title: Text(
-            'POS',
-            style: GoogleFonts.notoNastaliqUrdu(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
+    return Scaffold(
+      backgroundColor: Colors.grey[100],
+      appBar: AppBar(
+        title: const Text(
+          'POS',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
           ),
-          centerTitle: true,
-          backgroundColor: const Color(0xFF1a3a6e),
-          foregroundColor: Colors.white,
         ),
-        body: Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            children: [
-              const SizedBox(height: 40),
-              // Store name
-              Text(
-                'میاں ہارڈویئر سٹور',
-                style: GoogleFonts.notoNastaliqUrdu(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: const Color(0xFF1a3a6e),
-                ),
+        centerTitle: true,
+        backgroundColor: const Color(0xFF1a3a6e),
+        foregroundColor: Colors.white,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          children: [
+            const SizedBox(height: 40),
+            // Store name
+            const Text(
+              'Pannu Fertilizers',
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1a3a6e),
               ),
-              const SizedBox(height: 10),
-              Text(
-                'عیدگاہ روڈ ناروال',
-                style: GoogleFonts.notoNastaliqUrdu(
-                  fontSize: 16,
-                  color: Colors.grey[600],
-                ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Eidgah Road, Narowal',
+              style: TextStyle(
+                fontSize: 16,
+                color: Colors.grey[600],
               ),
-              const SizedBox(height: 30),
-              // Menu buttons
-              _buildMenuButton(
+            ),
+            const SizedBox(height: 30),
+            // Menu buttons
+            _buildMenuButton(
+              context,
+              'Add Product',
+              Icons.add_box,
+              Colors.green,
+              () => Navigator.push(
                 context,
-                'نیا بل',
-                Icons.add_shopping_cart,
-                Colors.green,
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const NewBillScreen(),
-                  ),
+                MaterialPageRoute(
+                  builder: (context) => const AddProductScreen(),
                 ),
               ),
-              const SizedBox(height: 15),
-              _buildMenuButton(
+            ),
+            const SizedBox(height: 15),
+            _buildMenuButton(
+              context,
+              'Add Sale',
+              Icons.point_of_sale,
+              const Color(0xFF1a3a6e),
+              () => Navigator.push(
                 context,
-                'بل دیکھیں',
-                Icons.receipt_long,
-                const Color(0xFF1a3a6e),
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const BillsScreen(),
-                  ),
+                MaterialPageRoute(
+                  builder: (context) => const NewBillScreen(),
                 ),
               ),
-              const SizedBox(height: 15),
-              _buildMenuButton(
+            ),
+            const SizedBox(height: 15),
+            _buildMenuButton(
+              context,
+              'Sales',
+              Icons.receipt_long,
+              Colors.purple,
+              () => Navigator.push(
                 context,
-                'بقایا جات',
-                Icons.account_balance_wallet,
-                Colors.red,
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const DueBillsScreen(),
-                  ),
+                MaterialPageRoute(
+                  builder: (context) => const SalesScreen(),
                 ),
               ),
-              const SizedBox(height: 15),
-              _buildMenuButton(
+            ),
+            const SizedBox(height: 15),
+            _buildMenuButton(
+              context,
+              'Stock',
+              Icons.inventory,
+              Colors.orange[700]!,
+              () => Navigator.push(
                 context,
-                'سیلز رپورٹ',
-                Icons.bar_chart,
-                Colors.purple,
-                () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const SalesReportScreen(),
-                  ),
+                MaterialPageRoute(
+                  builder: (context) => const StockScreen(),
                 ),
               ),
-              const Spacer(),
-              // Contact info
-              Text(
-                '0308-6363647 | 0312-7223189',
-                style: GoogleFonts.roboto(
-                  fontSize: 14,
-                  color: Colors.grey[500],
-                ),
+            ),
+            const Spacer(),
+            // Contact info
+            Text(
+              '0308-6363647 | 0312-7223189',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey[500],
               ),
-              const SizedBox(height: 20),
-            ],
-          ),
+            ),
+            const SizedBox(height: 20),
+          ],
         ),
       ),
     );
@@ -145,7 +141,7 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(width: 15),
             Text(
               title,
-              style: GoogleFonts.notoNastaliqUrdu(
+              style: const TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
               ),

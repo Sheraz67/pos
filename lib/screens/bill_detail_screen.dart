@@ -698,7 +698,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
                                       ),
                                     ),
                                     Text(
-                                      item.unit,
+                                      item.unit.isNotEmpty ? item.unit : '-',
                                       style: GoogleFonts.notoNastaliqUrdu(
                                         fontSize: 12,
                                         color: Colors.grey,

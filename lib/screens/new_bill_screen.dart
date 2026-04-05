@@ -1,17 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart' hide TextDirection;
+import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../models/models.dart';
 import '../services/database_service.dart';
-import '../widgets/item_row.dart';
-import '../widgets/bill_summary.dart';
-import 'bills_screen.dart';
 
 class NewBillScreen extends StatefulWidget {
-  final Bill? linkedBill; // For linking to previous bill
-  final Bill? editBill;   // For editing existing bill
+  final Bill? linkedBill;
+  final Bill? editBill;
 
   const NewBillScreen({super.key, this.linkedBill, this.editBill});
 
@@ -22,567 +18,507 @@ class NewBillScreen extends StatefulWidget {
 }
 
 class _NewBillScreenState extends State<NewBillScreen> {
-  final _customerController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _discountController = TextEditingController(text: '0');
-  final _receivedController = TextEditingController(text: '0');
-  final _uuid = const Uuid();
+  final _formKey = GlobalKey<FormState>();
+  final _searchController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _invoiceNoController = TextEditingController();
+  final _splNoController = TextEditingController();
+  final _priceController = TextEditingController();
+  final _qtyController = TextEditingController();
+  DateTime _selectedDate = DateTime.now();
 
-  List<BillItemData> _billItems = [];
-  double _subtotal = 0;
-  double _discount = 0;
-  double _total = 0;
-  double _received = 0;
-  double _remaining = 0;
-
-  // Validation state
-  bool _customerError = false;
-  bool _discountError = false;
-  bool _receivedError = false;
+  List<Item> _allItems = [];
+  List<Item> _searchResults = [];
+  bool _showSearchResults = false;
+  Item? _selectedItem;
 
   @override
   void initState() {
     super.initState();
-
+    _allItems = DatabaseService.getAllItems();
     if (widget.isEditMode) {
-      // Edit mode: pre-fill all fields from existing bill
       final bill = widget.editBill!;
-      _customerController.text = bill.customerName;
-      _phoneController.text = bill.customerPhone ?? '';
-      _discountController.text = bill.discount.toStringAsFixed(0);
-      _receivedController.text = bill.received.toStringAsFixed(0);
-
-      // Convert BillItems to BillItemData
-      for (final item in bill.items) {
-        _billItems.add(BillItemData(
-          id: item.id,
-          itemId: item.itemId,
-          itemName: item.itemName,
-          unit: item.unit,
-          quantity: item.quantity,
-          price: item.price,
-          amount: item.amount,
-        ));
-      }
-
-      // Calculate totals after loading items
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _calculateTotals();
-      });
-    } else {
-      // New bill mode: add first empty row
-      _addNewRow();
-
-      // If linked bill, pre-fill customer name, phone and add previous balance
-      if (widget.linkedBill != null) {
-        _customerController.text = widget.linkedBill!.customerName;
-        _phoneController.text = widget.linkedBill!.customerPhone ?? '';
+      _selectedDate = bill.date;
+      _nameController.text = bill.customerName;
+      if (bill.items.isNotEmpty) {
+        final item = bill.items.first;
+        _invoiceNoController.text = item.itemId;
+        _splNoController.text = item.unit;
+        _priceController.text = item.price.toStringAsFixed(0);
+        _qtyController.text = item.quantity.toStringAsFixed(0);
       }
     }
-  }
-
-  void _addNewRow() {
-    setState(() {
-      _billItems.add(BillItemData(id: _uuid.v4()));
-    });
-  }
-
-  void _removeRow(String id) {
-    setState(() {
-      _billItems.removeWhere((item) => item.id == id);
-      _calculateTotals();
-    });
-  }
-
-  void _updateRow(String id, BillItemData updatedData) {
-    setState(() {
-      final index = _billItems.indexWhere((item) => item.id == id);
-      if (index != -1) {
-        _billItems[index] = updatedData;
-        _calculateTotals();
-      }
-    });
-  }
-
-  void _calculateTotals() {
-    _subtotal = _billItems.fold(0, (sum, item) => sum + item.amount);
-
-    // Parse discount with validation
-    final discountText = _discountController.text.trim();
-    final parsedDiscount = double.tryParse(discountText);
-
-    // Add previous bill balance if linked (or from edit bill)
-    double previousBalance = 0;
-    if (widget.isEditMode) {
-      previousBalance = widget.editBill!.previousRemaining;
-    } else if (widget.linkedBill != null) {
-      previousBalance = widget.linkedBill!.remaining;
-    }
-
-    // Validate discount: must be valid number and not exceed subtotal + previousBalance
-    final maxDiscount = _subtotal + previousBalance;
-    _discountError = discountText.isNotEmpty &&
-        (parsedDiscount == null || parsedDiscount < 0 || parsedDiscount > maxDiscount);
-
-    _discount = (parsedDiscount != null && parsedDiscount >= 0 && parsedDiscount <= maxDiscount)
-        ? parsedDiscount
-        : 0;
-
-    _total = _subtotal - _discount + previousBalance;
-
-    // Parse received with validation
-    final receivedText = _receivedController.text.trim();
-    final parsedReceived = double.tryParse(receivedText);
-
-    // Validate received: must be valid number and >= 0
-    _receivedError = receivedText.isNotEmpty &&
-        (parsedReceived == null || parsedReceived < 0);
-
-    _received = (parsedReceived != null && parsedReceived >= 0) ? parsedReceived : 0;
-    _remaining = _total - _received;
-
-    setState(() {});
-  }
-
-  Future<void> _saveBill() async {
-    // Validate customer name
-    final customerName = _customerController.text.trim();
-    if (customerName.isEmpty) {
-      setState(() {
-        _customerError = true;
-      });
-      _showError('گاہک کا نام درج کریں');
-      return;
-    }
-
-    // Check for validation errors
-    if (_discountError) {
-      _showError('رعایت درست نہیں ہے');
-      return;
-    }
-
-    if (_receivedError) {
-      _showError('وصول شدہ رقم درست نہیں ہے');
-      return;
-    }
-
-    final validItems = _billItems.where((item) => item.itemId != null && item.quantity > 0 && item.price > 0).toList();
-    if (validItems.isEmpty) {
-      _showError('کم از کم ایک مکمل آئٹم شامل کریں');
-      return;
-    }
-
-    // Create bill items
-    final billItems = validItems.map((data) {
-      return BillItem(
-        id: data.id,
-        itemId: data.itemId!,
-        itemName: data.itemName ?? '',
-        unit: data.unit ?? '',
-        quantity: data.quantity,
-        price: data.price,
-        amount: data.amount,
-      );
-    }).toList();
-
-    final phoneNumber = _phoneController.text.trim();
-
-    if (widget.isEditMode) {
-      // Edit mode: Update existing bill
-      final existingBill = widget.editBill!;
-
-      final updatedBill = Bill(
-        id: existingBill.id,
-        customerName: _customerController.text.trim(),
-        customerPhone: phoneNumber.isNotEmpty ? phoneNumber : null,
-        date: existingBill.date, // Keep original date
-        items: billItems,
-        subtotal: _subtotal,
-        previousRemaining: existingBill.previousRemaining, // Keep original previous balance
-        discount: _discount,
-        total: _total,
-        received: _received,
-        remaining: _remaining,
-        linkedBillId: existingBill.linkedBillId, // Keep linked bill relationship
-        nextBillId: existingBill.nextBillId, // Keep next bill relationship
-        status: _remaining <= 0 ? 'paid' : (existingBill.nextBillId != null ? 'transferred' : 'pending'),
-      );
-
-      // Save updated bill
-      await DatabaseService.saveBill(updatedBill);
-
-      if (mounted) {
-        _showSuccess('بل اپڈیٹ ہو گیا');
-        Navigator.pop(context, updatedBill); // Return updated bill
-      }
-    } else {
-      // New bill mode: Create new bill
-      final previousRemaining = widget.linkedBill?.remaining ?? 0;
-      final billId = _uuid.v4();
-
-      final bill = Bill(
-        id: billId,
-        customerName: _customerController.text.trim(),
-        customerPhone: phoneNumber.isNotEmpty ? phoneNumber : null,
-        date: DateTime.now(),
-        items: billItems,
-        subtotal: _subtotal,
-        previousRemaining: previousRemaining,
-        discount: _discount,
-        total: _total,
-        received: _received,
-        remaining: _remaining,
-        linkedBillId: widget.linkedBill?.id,
-        status: _remaining <= 0 ? 'paid' : 'pending',
-      );
-
-      // Save to database
-      await DatabaseService.saveBill(bill);
-
-      // Update linked bill if exists - set nextBillId and status to transferred
-      if (widget.linkedBill != null) {
-        widget.linkedBill!.nextBillId = billId;
-        widget.linkedBill!.status = 'transferred';
-        await DatabaseService.saveBill(widget.linkedBill!);
-      }
-
-      if (mounted) {
-        _showSuccess('بل محفوظ ہو گیا');
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const BillsScreen()),
-        );
-      }
-    }
-  }
-
-  void _showError(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: GoogleFonts.notoNastaliqUrdu(),
-          textDirection: TextDirection.rtl,
-        ),
-        backgroundColor: Colors.red,
-      ),
-    );
-  }
-
-  void _showSuccess(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: GoogleFonts.notoNastaliqUrdu(),
-          textDirection: TextDirection.rtl,
-        ),
-        backgroundColor: Colors.green,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final dateFormat = DateFormat('dd/MM/yyyy');
-    final displayDate = widget.isEditMode
-        ? dateFormat.format(widget.editBill!.date)
-        : dateFormat.format(DateTime.now());
-
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: Colors.grey[100],
-        appBar: AppBar(
-          title: Text(
-            widget.isEditMode ? 'بل میں ترمیم' : 'نیا بل',
-            style: GoogleFonts.notoNastaliqUrdu(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          backgroundColor: const Color(0xFF1a3a6e),
-          foregroundColor: Colors.white,
-        ),
-        body: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Date and Customer row
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          children: [
-                            // Date
-                            Row(
-                              children: [
-                                Text(
-                                  'تاریخ:',
-                                  style: GoogleFonts.notoNastaliqUrdu(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  displayDate,
-                                  style: GoogleFonts.roboto(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            // Customer name
-                            TextField(
-                              controller: _customerController,
-                              decoration: InputDecoration(
-                                labelText: 'گاہک کا نام',
-                                labelStyle: GoogleFonts.notoNastaliqUrdu(
-                                  color: _customerError ? Colors.red : null,
-                                ),
-                                border: const OutlineInputBorder(),
-                                prefixIcon: Icon(
-                                  Icons.person,
-                                  color: _customerError ? Colors.red : null,
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderSide: BorderSide(
-                                    color: _customerError ? Colors.red : Colors.grey,
-                                  ),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderSide: BorderSide(
-                                    color: _customerError ? Colors.red : Colors.blue,
-                                    width: 2,
-                                  ),
-                                ),
-                                errorText: _customerError ? 'گاہک کا نام ضروری ہے' : null,
-                                errorStyle: GoogleFonts.notoNastaliqUrdu(color: Colors.red),
-                              ),
-                              style: GoogleFonts.notoNastaliqUrdu(fontSize: 18),
-                              onChanged: (_) {
-                                if (_customerError) {
-                                  setState(() {
-                                    _customerError = false;
-                                  });
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            // Customer phone number
-                            TextField(
-                              controller: _phoneController,
-                              decoration: InputDecoration(
-                                labelText: 'فون نمبر (اختیاری)',
-                                labelStyle: GoogleFonts.notoNastaliqUrdu(),
-                                hintText: '03001234567',
-                                hintStyle: GoogleFonts.roboto(color: Colors.grey),
-                                border: const OutlineInputBorder(),
-                                prefixIcon: const Icon(Icons.phone),
-                              ),
-                              style: GoogleFonts.roboto(fontSize: 18),
-                              keyboardType: TextInputType.phone,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(11),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // Linked bill info
-                    if (widget.linkedBill != null) ...[
-                      const SizedBox(height: 8),
-                      Card(
-                        color: Colors.amber[50],
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.link, color: Colors.amber),
-                              const SizedBox(width: 8),
-                              Text(
-                                'پچھلا بقایا: ${widget.linkedBill!.remaining.toStringAsFixed(0)} روپے',
-                                style: GoogleFonts.notoNastaliqUrdu(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-
-                    const SizedBox(height: 12),
-
-                    // Items header
-                    Card(
-                      color: const Color(0xFF1a3a6e),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                'آئٹم',
-                                style: GoogleFonts.notoNastaliqUrdu(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                'یونٹ',
-                                style: GoogleFonts.notoNastaliqUrdu(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                'مقدار',
-                                style: GoogleFonts.notoNastaliqUrdu(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                'قیمت',
-                                style: GoogleFonts.notoNastaliqUrdu(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                'رقم',
-                                style: GoogleFonts.notoNastaliqUrdu(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            const SizedBox(width: 40), // For delete button
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // Item rows
-                    ..._billItems.map((item) => ItemRow(
-                          key: ValueKey(item.id),
-                          data: item,
-                          onUpdate: (updated) => _updateRow(item.id, updated),
-                          onDelete: () => _removeRow(item.id),
-                        )),
-
-                    // Add row button
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _addNewRow,
-                        icon: const Icon(Icons.add),
-                        label: Text(
-                          'نئی لائن',
-                          style: GoogleFonts.notoNastaliqUrdu(fontSize: 16),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // Summary section
-                    BillSummary(
-                      subtotal: _subtotal,
-                      previousBalance: widget.isEditMode
-                          ? widget.editBill!.previousRemaining
-                          : (widget.linkedBill?.remaining ?? 0),
-                      discountController: _discountController,
-                      receivedController: _receivedController,
-                      total: _total,
-                      remaining: _remaining,
-                      onChanged: _calculateTotals,
-                      discountError: _discountError,
-                      receivedError: _receivedError,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // Save button
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              child: ElevatedButton.icon(
-                onPressed: _saveBill,
-                icon: Icon(widget.isEditMode ? Icons.check : Icons.save, size: 28),
-                label: Text(
-                  widget.isEditMode ? 'اپڈیٹ کریں' : 'محفوظ کریں',
-                  style: GoogleFonts.notoNastaliqUrdu(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
   void dispose() {
-    _customerController.dispose();
-    _phoneController.dispose();
-    _discountController.dispose();
-    _receivedController.dispose();
+    _searchController.dispose();
+    _nameController.dispose();
+    _invoiceNoController.dispose();
+    _splNoController.dispose();
+    _priceController.dispose();
+    _qtyController.dispose();
     super.dispose();
+  }
+
+  void _onSearch(String query) {
+    if (query.isEmpty) {
+      setState(() {
+        _searchResults = [];
+        _showSearchResults = false;
+      });
+      return;
+    }
+    final lowerQuery = query.toLowerCase();
+    setState(() {
+      _searchResults = _allItems
+          .where((item) =>
+              item.name.toLowerCase().contains(lowerQuery) ||
+              item.invoiceNo.toLowerCase().contains(lowerQuery) ||
+              item.splNo.toLowerCase().contains(lowerQuery))
+          .toList();
+      _showSearchResults = _searchResults.isNotEmpty;
+    });
+  }
+
+  void _selectProduct(Item item) {
+    setState(() {
+      _selectedItem = item;
+      _searchController.text = item.name;
+      _nameController.text = item.name;
+      _invoiceNoController.text = item.invoiceNo;
+      _splNoController.text = item.splNo;
+      _showSearchResults = false;
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2030),
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDate = picked;
+      });
+    }
+  }
+
+  Future<void> _saveSale() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final price = double.parse(_priceController.text.trim());
+    final qty = double.parse(_qtyController.text.trim());
+    final total = price * qty;
+    final uuid = const Uuid();
+
+    final billItem = BillItem(
+      id: uuid.v4(),
+      itemId: _invoiceNoController.text.trim(),
+      itemName: _nameController.text.trim(),
+      unit: _splNoController.text.trim(),
+      quantity: qty,
+      price: price,
+      amount: total,
+    );
+
+    if (widget.isEditMode) {
+      final existingBill = widget.editBill!;
+      final updatedBill = Bill(
+        id: existingBill.id,
+        customerName: _nameController.text.trim(),
+        date: _selectedDate,
+        items: [billItem],
+        subtotal: total,
+        discount: 0,
+        total: total,
+        received: total,
+        remaining: 0,
+        status: 'paid',
+      );
+      await DatabaseService.saveBill(updatedBill);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Sale updated successfully'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        Navigator.pop(context, updatedBill);
+      }
+    } else {
+      final name = _nameController.text.trim();
+      final splNo = _splNoController.text.trim();
+
+      // Check if sale with same name and SPL No already exists
+      final allBills = DatabaseService.getAllBills();
+      final existing = allBills.where((b) {
+        if (b.items.isEmpty) return false;
+        final item = b.items.first;
+        return b.customerName == name && item.unit == splNo;
+      });
+
+      bool isUpdate = false;
+
+      if (existing.isNotEmpty) {
+        // Update existing sale — add qty, keep latest price
+        final existingBill = existing.first;
+        final existingItem = existingBill.items.first;
+        final newQty = existingItem.quantity + qty;
+        final newTotal = newQty * price;
+
+        final updatedItem = BillItem(
+          id: existingItem.id,
+          itemId: _invoiceNoController.text.trim(),
+          itemName: name,
+          unit: splNo,
+          quantity: newQty,
+          price: price,
+          amount: newTotal,
+        );
+
+        final updatedBill = Bill(
+          id: existingBill.id,
+          customerName: name,
+          date: _selectedDate,
+          items: [updatedItem],
+          subtotal: newTotal,
+          discount: 0,
+          total: newTotal,
+          received: newTotal,
+          remaining: 0,
+          status: 'paid',
+        );
+        await DatabaseService.saveBill(updatedBill);
+        isUpdate = true;
+      } else {
+        final bill = Bill(
+          id: uuid.v4(),
+          customerName: name,
+          date: _selectedDate,
+          items: [billItem],
+          subtotal: total,
+          discount: 0,
+          total: total,
+          received: total,
+          remaining: 0,
+          status: 'paid',
+        );
+        await DatabaseService.saveBill(bill);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(isUpdate
+                ? 'Sale quantity updated successfully'
+                : 'Sale added successfully'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        // Clear form for next entry
+        setState(() {
+          _searchController.clear();
+          _nameController.clear();
+          _invoiceNoController.clear();
+          _splNoController.clear();
+          _priceController.clear();
+          _qtyController.clear();
+          _selectedDate = DateTime.now();
+          _selectedItem = null;
+          _searchResults = [];
+          _showSearchResults = false;
+          _allItems = DatabaseService.getAllItems();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.grey[100],
+      appBar: AppBar(
+        title: Text(
+          widget.isEditMode ? 'Edit Sale' : 'Add Sale',
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        centerTitle: true,
+        backgroundColor: const Color(0xFF1a3a6e),
+        foregroundColor: Colors.white,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                const SizedBox(height: 20),
+                // Search from stock
+                TextField(
+                  controller: _searchController,
+                  onChanged: _onSearch,
+                  style: const TextStyle(fontSize: 16),
+                  decoration: InputDecoration(
+                    labelText: 'Search Product from Stock',
+                    prefixIcon: const Icon(Icons.search),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _searchController.clear();
+                              _onSearch('');
+                              setState(() {
+                                _selectedItem = null;
+                                _nameController.clear();
+                                _invoiceNoController.clear();
+                                _splNoController.clear();
+                              });
+                            },
+                          )
+                        : null,
+                  ),
+                ),
+                if (_showSearchResults)
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    margin: const EdgeInsets.only(top: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: Colors.grey[300]!),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _searchResults.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final item = _searchResults[index];
+                        return ListTile(
+                          dense: true,
+                          title: Text(
+                            item.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            'Invoice: ${item.invoiceNo}  |  SPL: ${item.splNo}',
+                            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          ),
+                          trailing: Text(
+                            'Price: ${item.price.toStringAsFixed(0)}',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                          onTap: () => _selectProduct(item),
+                        );
+                      },
+                    ),
+                  ),
+                const SizedBox(height: 15),
+                // Date picker
+                GestureDetector(
+                  onTap: _pickDate,
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 16,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border.all(color: Colors.grey),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.calendar_today, color: Colors.grey),
+                        const SizedBox(width: 12),
+                        Text(
+                          DateFormat('dd/MM/yyyy').format(_selectedDate),
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                        const Spacer(),
+                        const Text(
+                          'Date',
+                          style: TextStyle(color: Colors.grey, fontSize: 14),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 15),
+                // Name (auto-filled)
+                TextFormField(
+                  controller: _nameController,
+                  readOnly: _selectedItem != null,
+                  style: const TextStyle(fontSize: 16),
+                  decoration: InputDecoration(
+                    labelText: 'Name',
+                    prefixIcon: const Icon(Icons.inventory_2),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter name';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 15),
+                // Invoice No (auto-filled)
+                TextFormField(
+                  controller: _invoiceNoController,
+                  readOnly: _selectedItem != null,
+                  style: const TextStyle(fontSize: 16),
+                  decoration: InputDecoration(
+                    labelText: 'Invoice No',
+                    prefixIcon: const Icon(Icons.receipt),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter invoice number';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 15),
+                // SPL No (auto-filled)
+                TextFormField(
+                  controller: _splNoController,
+                  readOnly: _selectedItem != null,
+                  style: const TextStyle(fontSize: 16),
+                  decoration: InputDecoration(
+                    labelText: 'SPL No',
+                    prefixIcon: const Icon(Icons.tag),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter SPL number';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 15),
+                // Price
+                TextFormField(
+                  controller: _priceController,
+                  style: const TextStyle(fontSize: 16),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: 'Price',
+                    prefixIcon: const Icon(Icons.attach_money),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter price';
+                    }
+                    if (double.tryParse(value.trim()) == null) {
+                      return 'Please enter a valid price';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 15),
+                // Qty
+                TextFormField(
+                  controller: _qtyController,
+                  style: const TextStyle(fontSize: 16),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: 'Qty',
+                    prefixIcon: const Icon(Icons.numbers),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Please enter quantity';
+                    }
+                    if (double.tryParse(value.trim()) == null) {
+                      return 'Please enter a valid quantity';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 30),
+                // Save button
+                SizedBox(
+                  width: double.infinity,
+                  height: 55,
+                  child: ElevatedButton.icon(
+                    onPressed: _saveSale,
+                    icon: const Icon(Icons.save, size: 28),
+                    label: Text(
+                      widget.isEditMode ? 'Update' : 'Save',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
-// Data class for bill item row
+// Data class for bill item row (kept for compatibility)
 class BillItemData {
   final String id;
   String? itemId;

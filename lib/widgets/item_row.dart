@@ -56,7 +56,7 @@ class _ItemRowState extends State<ItemRow> {
       } else {
         _filteredItems = _allItems.where((item) {
           return item.name.contains(query) ||
-              item.serialNo.contains(query);
+              item.invoiceNo.contains(query);
         }).toList();
       }
     });
@@ -97,7 +97,7 @@ class _ItemRowState extends State<ItemRow> {
       id: widget.data.id,
       itemId: _selectedItem?.id,
       itemName: _selectedItem?.name,
-      unit: _selectedItem?.unit,
+      unit: '',
       quantity: validQuantity,
       price: validPrice,
       amount: amount,
@@ -174,12 +174,10 @@ class _ItemRowState extends State<ItemRow> {
                       borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
-                      _selectedItem?.unit ?? '-',
+                      '-',
                       style: GoogleFonts.notoNastaliqUrdu(
                         fontSize: 14,
-                        color: _selectedItem != null
-                            ? Colors.black
-                            : Colors.grey,
+                        color: Colors.grey,
                       ),
                       textAlign: TextAlign.center,
                       overflow: TextOverflow.ellipsis,
@@ -335,7 +333,7 @@ class _ItemRowState extends State<ItemRow> {
                         style: GoogleFonts.notoNastaliqUrdu(fontSize: 14),
                       ),
                       subtitle: Text(
-                        '${item.serialNo} - ${item.unit}',
+                        item.invoiceNo,
                         style: GoogleFonts.roboto(fontSize: 12),
                       ),
                       onTap: () => _selectItem(item),

@@ -307,7 +307,7 @@ class PdfService {
                   pw.Expanded(
                     flex: 1,
                     child: pw.Text(
-                      item.unit,
+                      item.unit.isNotEmpty ? item.unit : '-',
                       style: _textStyle(),
                       textDirection: pw.TextDirection.rtl,
                       textAlign: pw.TextAlign.center,

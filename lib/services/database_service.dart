@@ -97,47 +97,9 @@ class DatabaseService {
     }
   }
 
-  // Add real items
+  // Add sample items
   static Future<void> _addDummyItems() async {
-    final items = [
-      // ہینڈل (Handles)
-      Item(id: '101', name: 'میل چینل ہینڈل', unit: 'عدد', serialNo: '101'),
-      Item(id: '102', name: 'سٹینلیس ہینڈل 303', unit: 'عدد', serialNo: '102'),
-      Item(id: '103', name: 'سٹینلیس ہینڈل SA', unit: 'عدد', serialNo: '103'),
-      Item(id: '104', name: 'لوہے کی ہینڈل', unit: 'عدد', serialNo: '104'),
-      Item(id: '105', name: 'شاہ ہینڈر', unit: 'عدد', serialNo: '105'),
-      Item(id: '106', name: 'سیمی ڈراپ', unit: 'عدد', serialNo: '106'),
-      Item(id: '107', name: 'سائڈ ہینڈل', unit: 'عدد', serialNo: '107'),
-      Item(id: '108', name: 'شیشم ہینڈل', unit: 'عدد', serialNo: '108'),
-      Item(id: '109', name: 'H ہینڈل', unit: 'عدد', serialNo: '109'),
-      Item(id: '110', name: 'گول ہینڈل تیر', unit: 'عدد', serialNo: '110'),
-      Item(id: '111', name: 'برش ہینڈل', unit: 'عدد', serialNo: '111'),
-
-      // موٹر (Motors)
-      Item(id: '112', name: 'موٹر 8 ایل', unit: 'عدد', serialNo: '112'),
-      Item(id: '113', name: 'موٹر 9 ایل', unit: 'عدد', serialNo: '113'),
-      Item(id: '114', name: 'موٹر 10 ایل', unit: 'عدد', serialNo: '114'),
-      Item(id: '115', name: 'موٹر 32', unit: 'عدد', serialNo: '115'),
-
-      // دیگر آئٹمز (Other Items)
-      Item(id: '116', name: 'ایل پی واشر', unit: 'عدد', serialNo: '116'),
-      Item(id: '117', name: 'موٹر 8/8 کھٹکا', unit: 'عدد', serialNo: '117'),
-      Item(id: '118', name: 'نیل خاص', unit: 'کلو', serialNo: '118'),
-      Item(id: '119', name: 'ڈبل روڈ', unit: 'فٹ', serialNo: '119'),
-      Item(id: '120', name: 'نش پروفائل', unit: 'فٹ', serialNo: '120'),
-      Item(id: '121', name: 'نش تھری ٹریک', unit: 'فٹ', serialNo: '121'),
-      Item(id: '122', name: 'سٹی 5 انچ', unit: 'عدد', serialNo: '122'),
-      Item(id: '123', name: 'سٹی 6 انچ', unit: 'عدد', serialNo: '123'),
-      Item(id: '124', name: 'سوکا نر', unit: 'عدد', serialNo: '124'),
-      Item(id: '125', name: 'سوکا انر', unit: 'عدد', serialNo: '125'),
-      Item(id: '126', name: '15 ایل ویل', unit: 'عدد', serialNo: '126'),
-      Item(id: '127', name: '9 پہیہ', unit: 'عدد', serialNo: '127'),
-      Item(id: '128', name: 'منی والش', unit: 'عدد', serialNo: '128'),
-    ];
-
-    for (var item in items) {
-      await itemsBox.put(item.id, item);
-    }
+    // Start with empty stock - user will add products via Add Product screen
   }
 
   // Reset items (clear and reload)
@@ -169,7 +131,7 @@ class DatabaseService {
     final lowerQuery = query.toLowerCase();
     return itemsBox.values.where((item) {
       return item.name.toLowerCase().contains(lowerQuery) ||
-          item.serialNo.toLowerCase().contains(lowerQuery);
+          item.invoiceNo.toLowerCase().contains(lowerQuery);
     }).toList();
   }
 
